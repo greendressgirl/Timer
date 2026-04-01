@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Rep Timer</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --work:    #FF6B35;
+            --rest:    #4ECDC4;
+            --bg:      #111114;
+            --surf:    #1c1c20;
+            --surf2:   #28282e;
+            --surf3:   #35353d;
+            --text:    #f0f0f0;
+            --dim:     #808090;
+            --radius:  18px;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* ── Header ─────────────────────────────────────── */
+        header {
+            width: 100%;
+            padding: 24px 24px 8px;
+            text-align: center;
+        }
+        header h1 {
+            font-size: 1rem;
+            font-weight: 700;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            color: var(--dim);
+        }
+
+        /* ── Layout ─────────────────────────────────────── */
+        .container {
+            width: 100%;
+            max-width: 460px;
+            padding: 8px 16px 40px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        /* ── Timer Card ──────────────────────────────────── */
+        .timer-card {
+            background: var(--surf);
+            border-radius: var(--radius);
+            padding: 28px 20px 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 18px;
+        }
+
+        .phase-label {
+            font-size: 0.8rem;
+            font-weight: 700;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            color: var(--dim);
+            height: 16px;
+            transition: color 0.3s;
+        }
+        .phase-label.work { color: var(--work); }
+        .phase-label.rest { color: var(--rest); }
+
+        /* ring */
+        .ring-wrap {
+            position: relative;
+            width: min(240px, 62vw);
+            aspect-ratio: 1;
+        }
+        .ring-svg {
+            width: 100%;
+            height: 100%;
+            transform: rotate(-90deg);
+        }
+        .ring-bg    { fill: none; stroke: var(--surf2); stroke-width: 10; }
+        .ring-track {
+            fill: none;
+            stroke: var(--work);
+            stroke-width: 10;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 0.3s linear, stroke 0.3s;
+        }
+        .ring-center {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+        }
+        .time-big {
+            font-size: clamp(2.6rem, 11vw, 3.8rem);
+            font-weight: 700;
+            letter-spacing: -2px;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+        }
+        .round-label {
+            font-size: 0.78rem;
+            color: var(--dim);
+            letter-spacing: 1px;
+        }
+
+        /* round dots */
+        .dots {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 7px;
+            justify-content: center;
+            min-height: 14px;
+        }
+        .dot {
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            background: var(--surf2);
+            transition: background 0.3s, opacity 0.3s;
+        }
+        .dot.done    { background: var(--work); }
+        .dot.active  { background: var(--work); opacity: 0.45; }
+
+        /* ── Controls ────────────────────────────────────── */
+        .controls {
+            display: flex;
+            gap: 12px;
+        }
+
+        button {
+            cursor: pointer;
+            border: none;
+            font-family: inherit;
+            font-weight: 600;
+            transition: transform 0.1s, opacity 0.15s, background 0.2s;
+            -webkit-tap-highlight-color: transparent;
+        }
+        button:active:not(:disabled) { transform: scale(0.95); }
+        button:disabled { opacity: 0.35; cursor: default; }
+
+        .btn-main {
+            flex: 1;
+            background: var(--work);
+            color: #fff;
+            font-size: 1.1rem;
+            padding: 17px 0;
+            border-radius: 50px;
+        }
+        .btn-main.paused { background: var(--surf3); }
+
+        .btn-stop {
+            background: var(--surf2);
+            color: var(--text);
+            font-size: 1rem;
+            padding: 17px 22px;
+            border-radius: 50px;
+            min-width: 80px;
+        }
+
+        /* ── Settings Card ───────────────────────────────── */
+        .settings-card {
+            background: var(--surf);
+            border-radius: var(--radius);
+            padding: 22px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 22px;
+            transition: opacity 0.2s;
+        }
+        .settings-card.locked { opacity: 0.45; pointer-events: none; }
+
+        .section-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: var(--dim);
+        }
+
+        .setting-row { display: flex; flex-direction: column; gap: 10px; }
+
+        .row-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .row-name { font-size: 0.95rem; font-weight: 500; }
+
+        .val-group { display: flex; align-items: center; gap: 8px; }
+
+        .val-badge {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--work);
+            min-width: 44px;
+            text-align: right;
+        }
+        .val-badge.rest-col { color: var(--rest); }
+
+        .text-entry {
+            background: var(--surf2);
+            border: 2px solid transparent;
+            border-radius: 8px;
+            color: var(--text);
+            font-family: inherit;
+            font-size: 0.82rem;
+            font-weight: 600;
+            padding: 6px 8px;
+            width: 68px;
+            text-align: center;
+            transition: border-color 0.2s;
+        }
+        .text-entry:focus { outline: none; border-color: var(--work); }
+        .text-entry.rest-focused:focus { border-color: var(--rest); }
+
+        /* slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            outline: none;
+            background: var(--surf2);
+        }
+        input[type="range"].work-slider::-webkit-slider-runnable-track { background: var(--surf2); }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 24px; height: 24px;
+            border-radius: 50%;
+            background: var(--work);
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+        }
+        input[type="range"].rest-slider::-webkit-slider-thumb { background: var(--rest); }
+        input[type="range"]::-moz-range-thumb {
+            width: 24px; height: 24px;
+            border-radius: 50%;
+            background: var(--work);
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+        }
+        input[type="range"].rest-slider::-moz-range-thumb { background: var(--rest); }
+
+        /* rounds row */
+        .rounds-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .rounds-ctrl { display: flex; align-items: center; gap: 14px; }
+        .btn-adj {
+            width: 38px; height: 38px;
+            border-radius: 50%;
+            background: var(--surf2);
+            color: var(--text);
+            font-size: 1.4rem;
+            line-height: 1;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .rounds-num {
+            font-size: 1.6rem;
+            font-weight: 700;
+            min-width: 44px;
+            text-align: center;
+        }
+
+        /* ── Done overlay ────────────────────────────────── */
+        .overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(10,10,14,0.92);
+            z-index: 200;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            text-align: center;
+            padding: 32px;
+            backdrop-filter: blur(6px);
+        }
+        .overlay.show { display: flex; }
+        .overlay-icon { font-size: 3.5rem; line-height: 1; }
+        .overlay h2 { font-size: 2rem; font-weight: 800; }
+        .overlay-stats { color: var(--dim); font-size: 1rem; line-height: 1.6; }
+        .btn-again {
+            background: var(--work);
+            color: #fff;
+            font-size: 1.1rem;
+            padding: 16px 52px;
+            border-radius: 50px;
+        }
+        .btn-dismiss {
+            background: transparent;
+            color: var(--dim);
+            font-size: 0.9rem;
+            padding: 10px 20px;
+            border-radius: 50px;
+        }
+
+        /* ── Responsive tweaks ───────────────────────────── */
+        @media (min-width: 520px) {
+            .container { max-width: 480px; }
+        }
+        @media (max-width: 360px) {
+            .val-group { gap: 5px; }
+            .text-entry { width: 58px; font-size: 0.78rem; }
+        }
+    </style>
+</head>
+<body>
+
+<header><h1>Rep Timer</h1></header>
+
+<div class="container">
+
+    <!-- Timer display -->
+    <div class="timer-card">
+        <div class="phase-label" id="phaseLabel">Ready</div>
+
+        <div class="ring-wrap">
+            <svg class="ring-svg" viewBox="0 0 240 240">
+                <circle class="ring-bg"    cx="120" cy="120" r="104"/>
+                <circle class="ring-track" cx="120" cy="120" r="104" id="ring"/>
+            </svg>
+            <div class="ring-center">
+                <div class="time-big" id="timeBig">00:30</div>
+                <div class="round-label" id="roundLabel">3 rounds</div>
+            </div>
+        </div>
+
+        <div class="dots" id="dots"></div>
+    </div>
+
+    <!-- Buttons -->
+    <div class="controls">
+        <button class="btn-main" id="mainBtn" onclick="handleMain()">Start</button>
+        <button class="btn-stop" id="stopBtn" onclick="handleStop()" disabled>Stop</button>
+    </div>
+
+    <!-- Settings -->
+    <div class="settings-card" id="settingsCard">
+        <span class="section-label">Settings</span>
+
+        <!-- Work interval -->
+        <div class="setting-row">
+            <div class="row-head">
+                <span class="row-name">Work interval</span>
+                <div class="val-group">
+                    <input type="text" class="text-entry" id="workText" value="30s"
+                           placeholder="e.g. 45s" title="Enter time (e.g. 30s, 1m, 1m30s, 2:00)"
+                           onchange="onTextChange('work', this.value)">
+                    <span class="val-badge" id="workBadge">0:30</span>
+                </div>
+            </div>
+            <input type="range" class="work-slider" id="workSlider"
+                   min="5" max="300" step="5" value="30"
+                   oninput="onSlider('work', this.value)">
+        </div>
+
+        <!-- Rest interval -->
+        <div class="setting-row">
+            <div class="row-head">
+                <span class="row-name">Rest interval</span>
+                <div class="val-group">
+                    <input type="text" class="text-entry rest-focused" id="restText" value="15s"
+                           placeholder="e.g. 15s" title="Enter time (0 = no rest)"
+                           onchange="onTextChange('rest', this.value)">
+                    <span class="val-badge rest-col" id="restBadge">0:15</span>
+                </div>
+            </div>
+            <input type="range" class="rest-slider" id="restSlider"
+                   min="0" max="300" step="5" value="15"
+                   oninput="onSlider('rest', this.value)">
+        </div>
+
+        <!-- Rounds -->
+        <div class="rounds-row">
+            <span class="row-name">Rounds</span>
+            <div class="rounds-ctrl">
+                <button class="btn-adj" onclick="adjRounds(-1)" aria-label="Fewer rounds">−</button>
+                <span class="rounds-num" id="roundsNum">3</span>
+                <button class="btn-adj" onclick="adjRounds(+1)" aria-label="More rounds">+</button>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- Completion overlay -->
+<div class="overlay" id="overlay">
+    <div class="overlay-icon">🏋️</div>
+    <h2>Workout Complete!</h2>
+    <p class="overlay-stats" id="overlayStats"></p>
+    <button class="btn-again" onclick="handleAgain()">Go Again</button>
+    <button class="btn-dismiss" onclick="closeOverlay()">Dismiss</button>
+</div>
+
+<script>
+// ── Config ───────────────────────────────────────────────────────────────────
+const cfg = { work: 30, rest: 15, rounds: 3 };
+
+// ── State ────────────────────────────────────────────────────────────────────
+let phase      = 'idle';   // idle | work | rest | done
+let round      = 1;
+let timeLeft   = 30;
+let phaseDur   = 30;
+let paused     = false;
+let ticker     = null;
+
+// ── Audio (Web Audio API — generates tones, won't interrupt media playback) ──
+let actx = null;
+
+function audioCtx() {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+}
+
+function tone(freq, startOffset, dur, gain = 0.28) {
+    const ctx = audioCtx();
+    const osc = ctx.createOscillator();
+    const g   = ctx.createGain();
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    g.gain.setValueAtTime(0, ctx.currentTime + startOffset);
+    g.gain.linearRampToValueAtTime(gain, ctx.currentTime + startOffset + 0.01);
+    g.gain.linearRampToValueAtTime(0,    ctx.currentTime + startOffset + dur);
+    osc.start(ctx.currentTime + startOffset);
+    osc.stop (ctx.currentTime + startOffset + dur + 0.05);
+}
+
+// 1 beep = start of work interval
+function beep1() { tone(880, 0, 0.12); }
+// 2 beeps = end of work (into rest), or end of rest into next round
+function beep2() { tone(880, 0, 0.12); tone(880, 0.22, 0.12); }
+// 3 ascending beeps = all done
+function beep3() { tone(880, 0, 0.12); tone(1047, 0.20, 0.12); tone(1319, 0.40, 0.22); }
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+const CIRC = 2 * Math.PI * 104;   // r = 104 in SVG
+const ringEl = document.getElementById('ring');
+ringEl.style.strokeDasharray = CIRC;
+
+function fmt(s) {
+    const m = Math.floor(s / 60), sec = s % 60;
+    return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+}
+function fmtShort(s) {
+    if (s === 0) return 'Off';
+    if (s < 60)  return s + 's';
+    const m = Math.floor(s / 60), r = s % 60;
+    return r === 0 ? m + 'm' : `${m}m ${r}s`;
+}
+function parseEntry(raw) {
+    raw = raw.trim().toLowerCase().replace(/\s+/g,'');
+    // "1:30" or "1m30s" or "90s" or "90" or "1m"
+    let m = raw.match(/^(\d+):(\d{1,2})$/);
+    if (m) return +m[1] * 60 + +m[2];
+    m = raw.match(/^(?:(\d+)m)?(?:(\d+)s?)?$/);
+    if (m && (m[1] || m[2])) return (+m[1]||0)*60 + (+m[2]||0);
+    return null;
+}
+
+// ── Display ──────────────────────────────────────────────────────────────────
+function render() {
+    document.getElementById('timeBig').textContent = fmt(timeLeft);
+
+    const phaseEl = document.getElementById('phaseLabel');
+    if (phase === 'idle') {
+        phaseEl.textContent = 'Ready';
+        phaseEl.className   = 'phase-label';
+    } else if (phase === 'work') {
+        phaseEl.textContent = 'WORK';
+        phaseEl.className   = 'phase-label work';
+    } else if (phase === 'rest') {
+        phaseEl.textContent = 'REST';
+        phaseEl.className   = 'phase-label rest';
+    } else {
+        phaseEl.textContent = '';
+        phaseEl.className   = 'phase-label';
+    }
+
+    document.getElementById('roundLabel').textContent =
+        phase === 'idle' ? `${cfg.rounds} round${cfg.rounds !== 1 ? 's' : ''}` :
+        `Round ${round} of ${cfg.rounds}`;
+
+    // ring
+    const progress = phaseDur > 0 ? timeLeft / phaseDur : 1;
+    ringEl.style.strokeDashoffset = CIRC * (1 - progress);
+    ringEl.style.stroke = phase === 'rest' ? 'var(--rest)' : 'var(--work)';
+
+    // dots (max 30 visible)
+    const dotsEl = document.getElementById('dots');
+    const show   = Math.min(cfg.rounds, 30);
+    if (dotsEl.childElementCount !== show) {
+        dotsEl.innerHTML = '';
+        for (let i = 0; i < show; i++) {
+            const d = document.createElement('div');
+            d.className = 'dot';
+            dotsEl.appendChild(d);
+        }
+    }
+    Array.from(dotsEl.children).forEach((d, i) => {
+        const n = i + 1;
+        d.className = 'dot' +
+            (n < round ? ' done' :
+             n === round && phase !== 'idle' ? ' active' : '');
+    });
+}
+
+// ── Timer engine ─────────────────────────────────────────────────────────────
+function startPhase(p, dur) {
+    phase    = p;
+    phaseDur = dur;
+    timeLeft = dur;
+    render();
+}
+
+function advance() {
+    clearInterval(ticker);
+    // end of work phase
+    if (phase === 'work') {
+        if (cfg.rest > 0) {
+            beep2();
+            startPhase('rest', cfg.rest);
+            tick();
+        } else {
+            endRound();
+        }
+    } else if (phase === 'rest') {
+        endRound();
+    }
+}
+
+function endRound() {
+    if (round >= cfg.rounds) {
+        beep3();
+        phase    = 'done';
+        timeLeft = 0;
+        render();
+        resetUI();
+        showOverlay();
+    } else {
+        round++;
+        beep2();
+        startPhase('work', cfg.work);
+        tick();
+    }
+}
+
+function tick() {
+    clearInterval(ticker);
+    ticker = setInterval(() => {
+        if (paused) return;
+        timeLeft--;
+        render();
+        if (timeLeft <= 0) advance();
+    }, 1000);
+}
+
+// ── Button handlers ───────────────────────────────────────────────────────────
+function handleMain() {
+    const btn = document.getElementById('mainBtn');
+    if (phase === 'idle' || phase === 'done') {
+        // fresh start
+        round  = 1;
+        paused = false;
+        document.getElementById('stopBtn').disabled = false;
+        document.getElementById('settingsCard').classList.add('locked');
+        btn.textContent = 'Pause';
+        btn.classList.remove('paused');
+        beep1();
+        startPhase('work', cfg.work);
+        tick();
+    } else if (!paused) {
+        paused = true;
+        btn.textContent = 'Resume';
+        btn.classList.add('paused');
+    } else {
+        paused = false;
+        btn.textContent = 'Pause';
+        btn.classList.remove('paused');
+    }
+}
+
+function handleStop() {
+    clearInterval(ticker);
+    phase  = 'idle';
+    round  = 1;
+    paused = false;
+    phaseDur = cfg.work;
+    timeLeft = cfg.work;
+    resetUI();
+    render();
+}
+
+function resetUI() {
+    const btn = document.getElementById('mainBtn');
+    btn.textContent = 'Start';
+    btn.classList.remove('paused');
+    document.getElementById('stopBtn').disabled = true;
+    document.getElementById('settingsCard').classList.remove('locked');
+}
+
+// ── Settings handlers ─────────────────────────────────────────────────────────
+function applyWork(s) {
+    cfg.work = s;
+    document.getElementById('workBadge').textContent = fmt(s);
+    document.getElementById('workText').value = fmtShort(s);
+    document.getElementById('workSlider').value = Math.min(300, s);
+    if (phase === 'idle') { phaseDur = s; timeLeft = s; render(); }
+}
+function applyRest(s) {
+    cfg.rest = s;
+    document.getElementById('restBadge').textContent = fmt(s);
+    document.getElementById('restText').value = fmtShort(s);
+    document.getElementById('restSlider').value = Math.min(300, s);
+}
+
+function onSlider(type, val) {
+    val = +val;
+    if (type === 'work') applyWork(val);
+    else applyRest(val);
+}
+
+function onTextChange(type, raw) {
+    const s = parseEntry(raw);
+    const min = type === 'rest' ? 0 : 5;
+    if (!s && s !== 0 || s < min) {
+        // revert
+        if (type === 'work') document.getElementById('workText').value = fmtShort(cfg.work);
+        else document.getElementById('restText').value = fmtShort(cfg.rest);
+        return;
+    }
+    if (type === 'work') applyWork(s);
+    else applyRest(s);
+}
+
+function adjRounds(d) {
+    cfg.rounds = Math.max(1, Math.min(99, cfg.rounds + d));
+    document.getElementById('roundsNum').textContent = cfg.rounds;
+    render();
+}
+
+// ── Overlay ───────────────────────────────────────────────────────────────────
+function showOverlay() {
+    document.getElementById('overlayStats').innerHTML =
+        `${cfg.rounds} round${cfg.rounds!==1?'s':''} &nbsp;·&nbsp; ` +
+        `${fmtShort(cfg.work)} work &nbsp;·&nbsp; ` +
+        `${fmtShort(cfg.rest)} rest`;
+    document.getElementById('overlay').classList.add('show');
+}
+function closeOverlay() {
+    document.getElementById('overlay').classList.remove('show');
+}
+function handleAgain() {
+    closeOverlay();
+    handleMain();
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+applyWork(30);
+applyRest(15);
+render();
+</script>
+</body>
+</html>
